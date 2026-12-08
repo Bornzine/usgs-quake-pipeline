@@ -67,6 +67,10 @@ class Settings:
     raw_data_dir: Path
     # Data quality
     max_reject_ratio: float
+    # Scheduling / housekeeping
+    schedule_interval_minutes: int
+    run_on_start: bool
+    raw_retention_days: int
     # Logging
     log_level: str
     # Postgres
@@ -92,6 +96,9 @@ def load_settings() -> Settings:
         save_raw_files=_get_bool("SAVE_RAW_FILES", True),
         raw_data_dir=Path(_get_str("RAW_DATA_DIR", "/app/data/raw")),
         max_reject_ratio=max_reject_ratio,
+        schedule_interval_minutes=max(1, _get_int("SCHEDULE_INTERVAL_MINUTES", 15)),
+        run_on_start=_get_bool("RUN_ON_START", True),
+        raw_retention_days=max(0, _get_int("RAW_RETENTION_DAYS", 3)),
         log_level=_get_log_level("LOG_LEVEL", "INFO"),
         postgres_host=_get_str("POSTGRES_HOST", "postgres"),
         postgres_port=_get_int("POSTGRES_PORT", 5432),

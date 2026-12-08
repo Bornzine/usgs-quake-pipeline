@@ -45,13 +45,34 @@ services:
         condition: service_healthy
 
   # ---------------------------------------------------------------------------
-  # ETL: runs once and exits (scheduled in Phase 4).
+  # ETL (manual): runs the pipeline once and exits.
+  #   docker compose run --rm etl
   # ---------------------------------------------------------------------------
   etl:
     build: ./etl
     env_file: .env
     volumes:
       - ./data:/app/data   # raw API responses land in ./data/raw on your PC
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------------------
+  # Scheduler: same image as etl, but stays running and triggers the pipeline
+  # every SCHEDULE_INTERVAL_MINUTES. Replaced by Airflow in Phase 5.
+  # ---------------------------------------------------------------------------
+  scheduler:
+    build: ./etl
+    command: ["python", "-m", "pipeline.scheduler"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SCHEDULE_INTERVAL_MINUTES: "15"
+      RUN_ON_START: "true"
+      RAW_RETENTION_DAYS: "3"
+    volumes:
+      - ./data:/app/data
+    stop_grace_period: 2m   # give an in-progress run time to finish on shutdown
     depends_on:
       postgres:
         condition: service_healthy
