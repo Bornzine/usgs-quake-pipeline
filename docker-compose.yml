@@ -1,3 +1,33 @@
+# ---------------------------------------------------------------------------
+# Shared Airflow settings, reused by every airflow-* service below.
+# (x- blocks are ignored by Docker; they're just YAML we can reference.)
+# ---------------------------------------------------------------------------
+x-airflow-common: &airflow-common
+  image: apache/airflow:3.4.0
+  env_file: .env              # gives tasks the same POSTGRES_* settings as the ETL
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor          # run tasks on this machine (no Celery/Redis)
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__API_AUTH__JWT_ISSUER: airflow
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    PYTHONPATH: /opt/airflow/etl                    # so DAG tasks can `import pipeline`
+    # Airflow runs as a non-root user (50000), which can't write to ./data
+    # (created by the root ETL container). Raw JSON files only pass data between
+    # tasks, and every event is kept in Postgres raw, so they live inside the
+    # container, in a folder Airflow owns. Overrides RAW_DATA_DIR from .env.
+    RAW_DATA_DIR: /opt/airflow/raw_data
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags              # DAG definitions
+    - ./etl/pipeline:/opt/airflow/etl/pipeline:ro   # the same pipeline code the ETL uses
+    - airflow_logs:/opt/airflow/logs                # task logs, shown in the Airflow UI
+  user: "50000:0"
+
 services:
   # ---------------------------------------------------------------------------
   # Postgres: stores the pipeline data (quakes DB) and Metabase's settings
@@ -58,10 +88,11 @@ services:
         condition: service_healthy
 
   # ---------------------------------------------------------------------------
-  # Scheduler: same image as etl, but stays running and triggers the pipeline
-  # every SCHEDULE_INTERVAL_MINUTES. Replaced by Airflow in Phase 5.
+  # Simple scheduler (Phase 4): runs the pipeline every 15 min without Airflow.
+  # Turned off by default now that Airflow schedules the pipeline.
   # ---------------------------------------------------------------------------
   scheduler:
+    profiles: ["simple-scheduler"]   # replaced by Airflow; start with: docker compose --profile simple-scheduler up -d
     build: ./etl
     command: ["python", "-m", "pipeline.scheduler"]
     restart: unless-stopped
@@ -77,5 +108,66 @@ services:
       postgres:
         condition: service_healthy
 
+  # ---------------------------------------------------------------------------
+  # Airflow (Phase 5): schedules and monitors the pipeline. UI: localhost:8080
+  # ---------------------------------------------------------------------------
+  airflow-init:            # one-time setup: create Airflow's tables + admin user, then exit
+    <<: *airflow-common
+    command: version
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER:-admin}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-apiserver:       # web UI + the API that running tasks report to
+    <<: *airflow-common
+    command: api-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:       # decides when DAG runs start and runs the tasks
+    <<: *airflow-common
+    command: scheduler
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-dag-processor:   # reads the files in airflow/dags and registers the DAGs
+    <<: *airflow-common
+    command: dag-processor
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
+  airflow_logs:
