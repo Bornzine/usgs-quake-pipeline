@@ -1,0 +1,6 @@
+services:
+  etl:
+    build: ./etl
+    env_file: .env
+    volumes:
+      - ./data:/app/data   # raw API responses land in ./data/raw on your PC

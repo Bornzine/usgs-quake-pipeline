@@ -1,0 +1,24 @@
+# Secrets
+.env
+
+# Local data and logs
+data/
+logs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# dbt / Airflow (later phases)
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+airflow/logs/
