@@ -1,11 +1,8 @@
 """
-Pipeline steps for an orchestrator (Airflow).
+Pipeline steps for Airflow tasks (ELT: Python extracts + loads raw, dbt transforms).
 
-main.py runs the whole pipeline in one process. Airflow runs each step as a
-separate task, in separate processes, so steps can't share Python objects.
-Instead they pass small values between them (run id, file path, row counts),
-and the API payload itself goes to a JSON file that later steps read back.
-That's the standard Airflow pattern: pass references, not data.
+Each Airflow task runs in its own process, so steps pass small values between
+them (run id, file path, row counts) and the API payload goes to a JSON file.
 """
 import json
 import logging
@@ -16,30 +13,21 @@ from pipeline.config import settings
 from pipeline.db import get_connection
 from pipeline.extract import _save_raw, extract
 from pipeline.housekeeping import cleanup_raw_files
-from pipeline.load import finish_run, load_raw, load_staging, start_run, upsert_clean
-from pipeline.transform import transform
+from pipeline.load import finish_run, load_raw, start_run
 
 logger = logging.getLogger(__name__)
 
 
-class DataQualityError(Exception):
-    """Raised when a batch is too broken to load into clean."""
-
-
 def start() -> int:
-    """Register the run in ops.pipeline_runs. Fails fast if Postgres is down."""
+    """Register the run in ops.pipeline_runs (fails fast if Postgres is down)."""
     with get_connection(autocommit=True) as conn:
-        run_id = start_run(conn, settings.usgs_feed_url)
-    logger.info("Started pipeline run %s", run_id)
-    return run_id
+        return start_run(conn, settings.usgs_feed_url)
 
 
 def extract_to_file(pipeline_run_id: int) -> dict:
-    """Call the API and save the response to a file. Returns where it went."""
+    """Call the API, save the response to a file, and return where it went."""
     result = extract()
-    raw_file = result.raw_file
-    if raw_file is None:  # SAVE_RAW_FILES=false: Airflow still needs the file
-        raw_file = _save_raw(result.payload, result.extracted_at, settings.raw_data_dir)
+    raw_file = result.raw_file or _save_raw(result.payload, result.extracted_at, settings.raw_data_dir)
     return {
         "run_id": pipeline_run_id,
         "raw_file": str(raw_file),
@@ -49,50 +37,29 @@ def extract_to_file(pipeline_run_id: int) -> dict:
     }
 
 
-def _read_features(info: dict) -> list:
-    payload = json.loads(Path(info["raw_file"]).read_text(encoding="utf-8"))
-    return payload["features"]
-
-
 def load_raw_from_file(info: dict) -> int:
     """Store every event version in raw. Returns how many were new."""
-    features = _read_features(info)
+    features = json.loads(Path(info["raw_file"]).read_text(encoding="utf-8"))["features"]
     with get_connection() as conn:
-        return load_raw(
-            conn,
-            features,
-            info["source_url"],
-            datetime.fromisoformat(info["extracted_at"]),
-            info["run_id"],
-        )
+        return load_raw(conn, features, info["source_url"],
+                        datetime.fromisoformat(info["extracted_at"]), info["run_id"])
 
 
-def transform_and_load_clean(info: dict) -> dict:
-    """Clean the batch, check quality, then staging + clean in one transaction."""
-    features = _read_features(info)
-    transformed = transform(features)
-
-    if features:
-        reject_ratio = transformed.rejected_total / len(features)
-        if reject_ratio > settings.max_reject_ratio:
-            raise DataQualityError(
-                f"{reject_ratio:.0%} of rows rejected "
-                f"(limit {settings.max_reject_ratio:.0%}); clean table not touched"
-            )
-
+def dbt_stats(run_id: int) -> dict:
+    """Row counts for this run, read from the tables dbt built."""
     with get_connection() as conn:
-        load_staging(conn, transformed.rows, info["run_id"])
-        inserted, updated = upsert_clean(conn)
-
-    return {
-        "rows_rejected": transformed.rejected_total,
-        "inserted": inserted,
-        "updated": updated,
-    }
+        rejected = conn.execute(
+            "SELECT count(*) FROM analytics.stg_usgs_events WHERE run_id = %s AND NOT is_valid",
+            (run_id,)).fetchone()[0]
+        upserted = conn.execute(
+            "SELECT count(*) FROM analytics.fct_earthquakes WHERE dbt_updated_at >= "
+            "(SELECT started_at FROM ops.pipeline_runs WHERE run_id = %s)",
+            (run_id,)).fetchone()[0]
+    return {"rows_rejected": rejected, "rows_upserted": upserted}
 
 
 def finish(run_id: int, status: str, stats: dict, error: str = None) -> None:
-    """Mark the run as success/failed in ops.pipeline_runs."""
+    """Mark the run success/failed in ops.pipeline_runs."""
     with get_connection(autocommit=True) as conn:
         finish_run(conn, run_id, status, error_message=error, **stats)
     logger.info("Run %s marked %s: %s", run_id, status, stats)

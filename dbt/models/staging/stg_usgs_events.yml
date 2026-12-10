@@ -1,0 +1,6 @@
+version: 2
+models:
+  - name: stg_usgs_events
+    columns:
+      - {name: raw_id, data_tests: [unique, not_null]}
+      - {name: event_id, data_tests: [not_null]}

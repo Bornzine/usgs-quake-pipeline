@@ -1,0 +1,5 @@
+version: 2
+seeds:
+  - name: region_aliases   # USGS abbreviations -> full names ("CA" -> "California")
+    columns:
+      - {name: alias, data_tests: [unique, not_null]}

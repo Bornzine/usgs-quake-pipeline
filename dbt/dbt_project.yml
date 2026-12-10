@@ -1,0 +1,10 @@
+name: usgs_quakes
+version: "1.0.0"
+config-version: 2
+profile: usgs_quakes
+vars:
+  max_reject_ratio: 0.2   # quality gate: max share of unusable rows per load
+models:
+  usgs_quakes:
+    staging: {+materialized: view}
+    marts: {+materialized: table}

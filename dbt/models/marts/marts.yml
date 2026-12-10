@@ -1,0 +1,16 @@
+version: 2
+models:
+  - name: fct_earthquakes
+    columns:
+      - {name: event_id,   data_tests: [unique, not_null]}
+      - {name: event_time, data_tests: [not_null]}
+      - {name: latitude,   data_tests: [not_null, {in_range: {arguments: {min_value: -90,  max_value: 90}}}]}
+      - {name: longitude,  data_tests: [not_null, {in_range: {arguments: {min_value: -180, max_value: 180}}}]}
+      - {name: magnitude,  data_tests: [{in_range: {arguments: {min_value: -2,  max_value: 10}}}]}
+      - {name: depth_km,   data_tests: [{in_range: {arguments: {min_value: -10, max_value: 1000}}}]}
+      - name: review_status
+        data_tests:
+          - accepted_values: {arguments: {values: [automatic, reviewed, deleted]}, config: {severity: warn}}
+  - name: agg_daily_earthquakes
+    columns:
+      - {name: event_date, data_tests: [unique, not_null]}
