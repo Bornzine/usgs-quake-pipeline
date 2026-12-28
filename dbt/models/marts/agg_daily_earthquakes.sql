@@ -1,7 +1,7 @@
 select
     (event_time at time zone 'UTC')::date     as event_date,
     count(*)                                  as earthquakes,
-    count(*) filter (where magnitude >= 4.5)  as significant_quakes,
+    count(*) filter (where magnitude >= 4.5)  as quakes_m45_plus,
     max(magnitude)                            as max_magnitude,
     round(avg(magnitude), 2)                  as avg_magnitude,
     count(distinct region)                    as regions
