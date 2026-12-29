@@ -24,7 +24,7 @@ fct_earthquakes,last_run_id,bigint,Yes,Pipeline,run_id from ops.pipeline_runs th
 fct_earthquakes,dbt_updated_at,timestamp with time zone,No,Pipeline,Time dbt last wrote the row,,,,
 agg_daily_earthquakes,event_date,date,No,fct_earthquakes.event_time,Converted to a UTC date,unique; not_null,,,
 agg_daily_earthquakes,earthquakes,bigint,No,fct_earthquakes,Row count where is_earthquake is true,,Earthquake,,
-agg_daily_earthquakes,significant_quakes,bigint,No,fct_earthquakes.magnitude,Row count where magnitude >= 4.5,,Magnitude 4.5+ Earthquake,,
+agg_daily_earthquakes,quakes_m45_plus,bigint,No,fct_earthquakes.magnitude,Row count where magnitude >= 4.5,,Magnitude 4.5+ Earthquake,,
 agg_daily_earthquakes,max_magnitude,numeric,Yes,fct_earthquakes.magnitude,Maximum for the day,,Magnitude,,
 agg_daily_earthquakes,avg_magnitude,numeric,Yes,fct_earthquakes.magnitude,Average for the day across all magnitude types; 2 decimals,,Magnitude,,
 agg_daily_earthquakes,regions,bigint,No,fct_earthquakes.region,Count of distinct regions,,Region,,

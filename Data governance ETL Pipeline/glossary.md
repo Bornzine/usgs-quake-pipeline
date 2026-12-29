@@ -21,7 +21,7 @@ People watching the earthquake dashboard use it to see where recent quakes are h
 ## Magnitude 4.5+ Earthquake
 - **Definition:** An earthquake with a magnitude of 4.5 or higher.
 - **NOT the same as:** The USGS Significance Score. This count does not use it.
-- **Column:** `agg_daily_earthquakes.significant_quakes` (rename to `quakes_m45_plus` approved, see Issue 1 in issue_log.md)
+- **Column:** `agg_daily_earthquakes.quakes_m45_plus` (renamed from `significant_quakes`, see Issue 1 in issue_log.md)
 - **Owner role:** Data Owner
 - **Status:** Approved
 

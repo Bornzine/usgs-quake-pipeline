@@ -10,7 +10,8 @@ Problems found while documenting the pipeline. The Decision line is the governan
 - **Decision:** Option (a). Rename `significant_quakes` to `quakes_m45_plus`, and rename the matching `significant_quakes_24h` label in `metabase/dashboard_queries.sql`.
 - **Why:** The old name sounded like it used the USGS Significance Score, but it only counts quakes of magnitude 4.5 or higher.
 - **Decided by (role) / date:** Data Owner, 2026-12-28
-- **Status:** Approved, code change not done yet
+- **Fix:** Renamed in `agg_daily_earthquakes.sql` (commit d9e25d3) and `dashboard_queries.sql` (commit f077c5a)
+- **Status:** Closed, 2026-12-29
 
 ## Issue 2: Impossible values disappear without being counted
 - **Type:** Data quality
