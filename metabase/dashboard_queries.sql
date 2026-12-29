@@ -10,7 +10,7 @@ SELECT max(magnitude) AS max_magnitude_24h FROM analytics.fct_earthquakes
 WHERE is_earthquake AND event_time >= now() - interval '24 hours';
 
 -- 3. M4.5+ quakes (last 24h)               Number
-SELECT count(*) AS significant_quakes_24h FROM analytics.fct_earthquakes
+SELECT count(*) AS quakes_m45_plus_24h FROM analytics.fct_earthquakes
 WHERE is_earthquake AND magnitude >= 4.5 AND event_time >= now() - interval '24 hours';
 
 -- 4. Minutes since last pipeline run       Gauge: 0-20 green, 20-40 yellow, 40-60 red
